@@ -8,7 +8,7 @@ Pillow==13.0.0
 pip-tools==7.7.0
 pyinstaller==6.22.3
 pytest==9.2.0
-ruff==0.17.5
+ruff==0.17.6
 # Windows-only packages that pytest and pyinstaller pull in. Listed here so
 # they stay in requirements-dev.txt even when it is regenerated on another
 # system, since installing with --require-hashes needs every one of them.

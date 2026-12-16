@@ -7,6 +7,7 @@ All notable changes to MapHide are documented here.
 ### Fixed
 
 - Fixed Settings throwing away everything you typed when you closed it after Save refused an empty OBS Host or OBS Source Name. Save now keeps your changes, and Start tells you what's still missing.
+- Fixed the scan line on the map preview jumping to a new spot after the map was covered, or when you came back to MapHide from another window.
 
 ## [v0.3.1](https://github.com/ColorDumper/MapHide/compare/v0.3.0...v0.3.1) - 2026-11-19
 

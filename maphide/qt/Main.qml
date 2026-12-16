@@ -329,9 +329,16 @@ Window {
                         // Scan line, only while linked and not covering.
                         Item {
                             id: sweep
+                            objectName: "scanLine"
                             visible: win.st === "connected"
                             width: parent.width
                             height: 2
+                            // How far down one sweep the line is, 0 to 1. It
+                            // only moves on while the line is showing, so the
+                            // line carries on from the same spot after a pause.
+                            property real phase: 0
+                            property real lastStep: 0
+                            y: -12 + phase * 274
                             Rectangle {
                                 anchors.centerIn: parent
                                 width: parent.width
@@ -348,12 +355,20 @@ Window {
                             // display's refresh rate - which on a gaming
                             // monitor can be 240 Hz or more. It holds still
                             // while another window is in front, such as the
-                            // game: nobody is watching it then.
+                            // game: nobody is watching it then. A step is at
+                            // most 100 ms of travel, so a busy moment slows it
+                            // instead of making it skip.
                             Timer {
                                 interval: 33
                                 repeat: true
                                 running: sweep.visible && win.active
-                                onTriggered: sweep.y = -12 + (Date.now() % 3200) / 3200 * 274
+                                onRunningChanged: if (running) sweep.lastStep = Date.now()
+                                onTriggered: {
+                                    const now = Date.now()
+                                    const step = Math.min(now - sweep.lastStep, 100)
+                                    sweep.phase = (sweep.phase + step / 3200) % 1
+                                    sweep.lastStep = now
+                                }
                             }
                         }
 

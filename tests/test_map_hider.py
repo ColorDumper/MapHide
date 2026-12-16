@@ -3,7 +3,10 @@ the headless Ctrl+C shutdown-wait polling loop."""
 
 import uuid
 
+import pytest
+
 import map_hider
+from maphide.config import AppConfig
 
 
 def _unique_notice_name():
@@ -97,6 +100,17 @@ def test_headless_prints_every_time_instead_of_deduping(capsys):
 
     out = capsys.readouterr().out
     assert out.count(map_hider.ALREADY_RUNNING_MESSAGE) == 2
+
+
+def test_headless_without_a_source_name_says_why_and_exits(monkeypatch, capsys):
+    cfg = AppConfig(host="192.0.2.2", port=4455, password="", scene_item_name="")
+    monkeypatch.setattr(map_hider, "load_config", lambda: cfg)
+
+    with pytest.raises(SystemExit) as exited:
+        map_hider.run_headless()
+
+    assert exited.value.code == 1
+    assert "OBS Source Name is required." in capsys.readouterr().out
 
 
 # --- _wait_for_service_stop (Ctrl+C shutdown wait) ----------------------------

@@ -15,9 +15,11 @@ from maphide.config import (
     AppConfig,
     clamp_hide_delay,
     config_from_form,
+    connection_from_form,
     default_config,
     form_ready,
     load_config,
+    missing_connection_detail,
     save_config,
     worker_settings_differ,
 )
@@ -272,9 +274,7 @@ def test_a_filled_in_form_becomes_settings():
 @pytest.mark.parametrize(
     ("field", "value", "message"),
     [
-        ("host", "  ", "OBS Host is required."),
         ("port", "", "OBS Port is required."),
-        ("scene_item_name", "", "OBS Source Name is required."),
         ("hotkey", "ESC", "Show key supports A-Z."),
         ("port", "44a5", "OBS Port must be a number."),
         ("port", "0", "OBS Port must be between 1 and 65535."),
@@ -284,6 +284,50 @@ def test_a_filled_in_form_becomes_settings():
 def test_a_form_with_a_problem_says_what_to_fix(field, value, message):
     with pytest.raises(ValueError, match=message):
         config_from_form(**{**FORM, field: value})
+
+
+def test_a_form_without_a_host_or_source_name_is_still_kept():
+    cfg = config_from_form(**{**FORM, "host": "  ", "scene_item_name": " "})
+
+    assert (cfg.host, cfg.scene_item_name) == ("", "")
+    assert cfg.hotkey == "M"
+
+
+def test_a_form_without_a_host_still_needs_a_usable_port():
+    with pytest.raises(ValueError, match="OBS Port must be a number."):
+        config_from_form(**{**FORM, "host": "", "port": "44a5"})
+
+
+def test_test_link_still_needs_a_host():
+    with pytest.raises(ValueError, match="OBS Host is required."):
+        connection_from_form("  ", "4455")
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"host": ""}, "OBS Host is required."),
+        ({"host": "  "}, "OBS Host is required."),
+        ({"scene_item_name": ""}, "OBS Source Name is required."),
+        ({"host": "", "scene_item_name": ""}, "OBS Host is required."),
+    ],
+)
+def test_settings_without_a_host_or_source_name_cant_connect(changes, message):
+    cfg = AppConfig.from_dict({**BASE, **changes})
+
+    assert missing_connection_detail(cfg) == message
+
+
+def test_filled_in_settings_can_connect():
+    assert missing_connection_detail(AppConfig.from_dict(BASE)) is None
+
+
+def test_saved_settings_without_a_host_or_source_name_load_as_saved(tmp_path):
+    path = tmp_path / "config.json"
+    cfg = AppConfig.from_dict({**BASE, "host": "", "scene_item_name": "", "hotkey": "M"})
+    save_config(cfg, path)
+
+    assert load_config(path) == cfg
 
 
 @pytest.mark.parametrize("port", ["1", "65535"])

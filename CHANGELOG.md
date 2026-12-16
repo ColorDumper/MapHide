@@ -2,6 +2,12 @@
 
 All notable changes to MapHide are documented here.
 
+## Unreleased
+
+### Fixed
+
+- Fixed Settings throwing away everything you typed when you closed it after Save refused an empty OBS Host or OBS Source Name. Save now keeps your changes, and Start tells you what's still missing.
+
 ## [v0.3.1](https://github.com/ColorDumper/MapHide/compare/v0.3.0...v0.3.1) - 2026-11-19
 
 ### Fixed

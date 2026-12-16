@@ -10,9 +10,14 @@ from test_controller import FakeService, ManualScheduler, make_config  # noqa: E
 from maphide.controller import HISTORY_NOTICE  # noqa: E402
 from maphide.hotkeys import SHOW_KEY_HELP  # noqa: E402
 from maphide.obs import ConnectionCheck  # noqa: E402
-from maphide.overlay import CONNECTED, CONNECTING, ServiceStatus  # noqa: E402
+from maphide.overlay import CONNECTED, CONNECTING, MapHideService, ServiceStatus  # noqa: E402
 from maphide.qt.app import WM_ENDSESSION, Backend, ends_session  # noqa: E402
-from maphide.qt.view import QT_KEY_ESCAPE, SCREEN_CONNECTING, SOURCE_FOLLOWS  # noqa: E402
+from maphide.qt.view import (  # noqa: E402
+    QT_KEY_ESCAPE,
+    SCREEN_CONNECTING,
+    SOURCE_FOLLOWS,
+    SOURCE_NEEDED,
+)
 from maphide.updates import Release  # noqa: E402
 
 
@@ -164,6 +169,15 @@ def test_maphide_waits_for_start_when_connect_on_startup_is_off(h):
     assert h.service.started_with == []
 
 
+def test_connect_on_startup_without_a_source_name_says_why_instead(h):
+    h.load(lambda: make_config(scene_item_name="", auto_connect=True, check_updates=False))
+
+    run_scheduled(h)
+
+    assert h.service.started_with == []
+    assert h.lines[-1][1:] == ("> OBS Source Name is required.", "warning")
+
+
 # The settings form.
 
 
@@ -217,12 +231,27 @@ def test_saving_writes_the_form_and_says_so(h):
 
 
 def test_saving_a_form_that_isnt_ready_explains_why(h):
-    fill_form(h.backend, host="")
+    fill_form(h.backend, port="44a5")
 
     h.backend.save()
 
     assert h.saved == []
-    assert h.save_failures == ["OBS Host is required."]
+    assert h.save_failures == ["OBS Port must be a number."]
+
+
+@pytest.mark.parametrize("blank", ["host", "scene_item_name"])
+def test_saving_without_a_host_or_source_name_keeps_everything_typed(h, blank):
+    fill_form(h.backend, port="4460", hotkey="M", **{blank: ""})
+
+    h.backend.save()
+    h.backend.discardChanges()
+
+    assert h.save_failures == []
+    assert h.saves == [True]
+    assert h.saved[-1].port == 4460
+    assert (str(h.backend.form["port"]), h.backend.form["hotkey"]) == ("4460", "M")
+    assert h.backend.form[blank] == ""
+    assert h.backend.hasUnsavedChanges is False
 
 
 def test_a_settings_file_that_cant_be_written_is_reported_plainly(h):
@@ -255,6 +284,27 @@ def test_start_with_saved_settings_that_arent_ready_says_why_in_the_field_log(h)
     assert h.service.started_with == []
     assert h.lines[-1][1:] == ("> OBS Host is required.", "warning")
     assert h.backend.controller.history[-1].code == HISTORY_NOTICE
+
+
+def test_start_after_saving_without_a_source_name_says_why_in_the_field_log(h):
+    save_form(h.backend, scene_item_name="")
+
+    h.backend.primary()
+
+    assert h.service.started_with == []
+    assert h.lines[-1][1:] == ("> OBS Source Name is required.", "warning")
+    assert not h.backend.primaryIsStop
+
+
+def test_the_real_worker_never_starts_without_a_source_name(h):
+    worker = MapHideService()
+    h.backend.controller.service = worker
+    save_form(h.backend, scene_item_name="")
+
+    h.backend.primary()
+
+    assert worker.is_running is False
+    assert h.lines[-1][1:] == ("> OBS Source Name is required.", "warning")
 
 
 def test_start_that_maphide_refuses_says_why_in_the_field_log(h):
@@ -312,6 +362,14 @@ def test_closing_settings_puts_the_saved_theme_back(h):
     h.backend.discardChanges()
 
     assert h.backend.themeName == "field"
+
+
+def test_clearing_the_source_name_is_an_unsaved_change(h):
+    save_form(h.backend)
+
+    h.backend.setField("scene_item_name", "")
+
+    assert h.backend.hasUnsavedChanges is True
 
 
 def test_a_change_counts_as_unsaved_until_saved(h):
@@ -409,6 +467,17 @@ def test_test_link_with_no_host_fails_at_once(h):
     assert h.checks == []
     assert h.backend.testState == "failed"
     assert h.backend.testMessage == "OBS Host is required."
+
+
+def test_test_link_without_a_source_name_says_maphide_needs_one(h):
+    fill_form(h.backend, scene_item_name="")
+
+    h.backend.testLink()
+    h.run_check()
+
+    assert h.checks == [("192.0.2.2", 4455, "", "")]
+    assert h.backend.testState == "ok"
+    assert h.backend.sourceText == SOURCE_NEEDED
 
 
 def test_a_failed_test_link_shows_the_reason(h):

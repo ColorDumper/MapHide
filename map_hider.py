@@ -81,7 +81,11 @@ def run_headless():
         sys.exit(1)
 
     service = MapHideService()
-    service.start(cfg)
+    try:
+        service.start(cfg)
+    except ValueError as exc:
+        print(f"MapHide can't connect: {exc} Fill it in under Settings in MapHide.")
+        sys.exit(1)
     if cfg.toggle_mode:
         print(
             f"Headless mode active. Press {cfg.hotkey} to SHOW the overlay; "

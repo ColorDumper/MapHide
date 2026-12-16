@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
+from .config import missing_connection_detail
 from .hotkeys import poll_hotkey
 from .logs import (
     configure_logging,
@@ -226,6 +227,11 @@ def seed_key_edge_tracking(state, cfg, show_vk_codes, hide_vk_codes):
     )
 
 
+def log_not_connecting(reason):
+    """Put in the debug log why MapHide isn't connecting to OBS."""
+    logger.info("Not connecting: %s", reason)
+
+
 def human_ts():
     return datetime.now().strftime("%H:%M:%S.%f")[:-3]
 
@@ -330,8 +336,15 @@ class MapHideService:
             self._status = ServiceStatus(state, message)
 
     def start(self, cfg):
+        """Start the worker with `cfg`. Raises RuntimeError if it is already
+        running, and ValueError, with the reason to show, if `cfg` has no
+        OBS host or source name."""
         if self._running:
             raise RuntimeError("Service is already running.")
+        missing = missing_connection_detail(cfg)
+        if missing is not None:
+            self._log_refusal(cfg, missing)
+            raise ValueError(missing)
         self._stop_event.clear()
         self._thread = threading.Thread(
             target=self._run,
@@ -344,6 +357,14 @@ class MapHideService:
         self._publish(ObsSnapshot())
         self._release_manual_input()
         self._thread.start()
+
+    def _log_refusal(self, cfg, reason):
+        # No worker is running to have opened the debug log, so open it here.
+        try:
+            configure_logging(cfg.log_enabled)
+        except Exception:
+            return
+        log_not_connecting(reason)
 
     def stop(self):
         self._stop_event.set()

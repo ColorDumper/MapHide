@@ -10,8 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = "https://github.com/ColorDumper/MapHide"
-# The official texts. LICENSE.md is the GPL with the same words, laid out
-# for GitHub; the app ships the official one.
+# The official texts. LICENSE.md is the FSF's Markdown copy of the GPL, which
+# GitHub shows full width; the app ships the plain text.
 GPL_TEXT = ROOT / "licenses" / "GPL-3.0.txt"
 LGPL_TEXT = ROOT / "licenses" / "LGPL-3.0.txt"
 FONTS = ROOT / "assets" / "fonts"

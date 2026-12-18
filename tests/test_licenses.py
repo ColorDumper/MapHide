@@ -25,8 +25,8 @@ def words(text):
 
 def test_the_license_on_github_has_the_same_words_as_the_official_text():
     markdown = (ROOT / "LICENSE.md").read_text(encoding="utf-8")
-    # Take away only what Markdown adds: heading marks, code fences, escapes.
-    markdown = re.sub(r"^#+ |^```(text)?$", "", markdown, flags=re.MULTILINE)
+    # Take away only what Markdown adds: heading marks, list dashes, escapes.
+    markdown = re.sub(r"^#+ |^- ", "", markdown, flags=re.MULTILINE)
     markdown = markdown.replace("\\`", "`")
 
     assert words(markdown) == words(GPL_TEXT.read_text(encoding="utf-8"))

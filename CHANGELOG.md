@@ -2,15 +2,15 @@
 
 All notable changes to MapHide are documented here.
 
-## Unreleased
+## [v0.3.2](https://github.com/ColorDumper/MapHide/compare/v0.3.1...v0.3.2) - 2026-12-18
 
 ### Fixed
 
-- Fixed Settings throwing away everything you typed when you closed it after Save refused an empty OBS Host or OBS Source Name. Save now keeps your changes, and Start tells you what's still missing.
-- Fixed the scan line on the map preview jumping to a new spot after the map was covered, or when you came back to MapHide from another window.
-- Fixed Update failing with "Windows couldn't confirm the connection to GitHub is safe" on PCs where Windows' automatic certificate updates are turned off.
-- Fixed MapHide's MIT license clashing with the GPL-3.0 license of the part MapHide uses to talk to OBS. MapHide is now under GPL-3.0, and the licenses of everything it includes are in a `licenses` folder next to `MapHide.exe`.
-- Fixed Update saying "Couldn't check for updates" when something went wrong during the download, after the check had already worked.
+- Fixed Settings throwing away everything you typed when you closed it after Save refused an empty OBS Host or OBS Source Name. Save now keeps your changes, and Start tells you what's still missing. ([2bd24c6](https://github.com/ColorDumper/MapHide/commit/2bd24c6138ba67f3924af835f7788687b4684218))
+- Fixed the scan line on the map preview jumping to a new spot after the map was covered, or when you came back to MapHide from another window. ([f74695b](https://github.com/ColorDumper/MapHide/commit/f74695b2a0c58a1adba50d50428c95d1ad33c370))
+- Fixed Update failing with "Windows couldn't confirm the connection to GitHub is safe" on PCs where Windows' automatic certificate updates are turned off. ([afeca07](https://github.com/ColorDumper/MapHide/commit/afeca07fb748e8a1532b726e853ce3af274d3676))
+- Fixed MapHide's MIT license clashing with the GPL-3.0 license of the part MapHide uses to talk to OBS. MapHide is now under GPL-3.0, and the licenses of everything it includes are in a `licenses` folder next to `MapHide.exe`. ([9485cce](https://github.com/ColorDumper/MapHide/commit/9485cceb81f8982e6516acd41844752b1cd3b705))
+- Fixed Update saying "Couldn't check for updates" when something went wrong during the download, after the check had already worked. ([fa2b62b](https://github.com/ColorDumper/MapHide/commit/fa2b62b475972d2ff3ade83d4e74ec7380ad4b1d))
 
 ## [v0.3.1](https://github.com/ColorDumper/MapHide/compare/v0.3.0...v0.3.1) - 2026-11-19
 

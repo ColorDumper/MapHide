@@ -31,7 +31,7 @@ jobs:
       - name: Install dependencies
         # Every package is pinned with checksums; a download that doesn't
         # match them fails the install.
-        run: pip install --require-hashes -r requirements-dev.txt
+        run: python -m pip install --require-hashes -r requirements-dev.txt
 
       - name: Lint
         run: |
@@ -71,7 +71,7 @@ jobs:
       - name: Install dependencies
         # Every package is pinned with checksums; a download that doesn't
         # match them fails the install.
-        run: pip install --require-hashes -r requirements-dev.txt
+        run: python -m pip install --require-hashes -r requirements-dev.txt
 
       # A tagged build must match the version in maphide/version.py, the one
       # place it is written; the exe's file properties are generated from it.

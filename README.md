@@ -8,7 +8,7 @@
   <a href="https://github.com/ColorDumper/MapHide/releases/latest"><img src="https://img.shields.io/github/v/release/ColorDumper/MapHide?label=release" alt="Latest release"></a>
   <a href="https://github.com/ColorDumper/MapHide/releases"><img src="https://img.shields.io/github/downloads/ColorDumper/MapHide/total" alt="Total downloads"></a>
   <a href="https://github.com/ColorDumper/MapHide/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/ColorDumper/MapHide/build.yml?branch=main" alt="Build status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/ColorDumper/MapHide" alt="GPL-3.0 license"></a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/github/license/ColorDumper/MapHide" alt="GPL-3.0 license"></a>
   <img src="https://img.shields.io/badge/platform-Windows-0078D6" alt="Windows">
   <a href="https://ko-fi.com/colordumper"><img src="https://img.shields.io/badge/Ko--fi-support%20MapHide-FF5E5B?logo=ko-fi&logoColor=white" alt="Support MapHide on Ko-fi"></a>
 </p>
@@ -248,6 +248,6 @@ Created by [Color Dumper](https://github.com/ColorDumper). Copyright (C) 2026 Co
 
 If MapHide is useful to you, you can support it on [Ko-fi](https://ko-fi.com/colordumper).
 
-MapHide is free software, released under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only). You may share and change it, as long as you share your version's source code under the same license. The license covers the code, not the MapHide name or logo: please don't use them for your own version.
+MapHide is free software, released under the [GNU General Public License v3.0](LICENSE.md) (GPL-3.0-only). You may share and change it, as long as you share your version's source code under the same license. The license covers the code, not the MapHide name or logo: please don't use them for your own version.
 
 MapHide includes other open-source software. Their licenses are in the `licenses` folder next to `MapHide.exe`.

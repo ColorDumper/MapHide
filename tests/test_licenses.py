@@ -4,7 +4,7 @@ import re
 import ssl
 from importlib.metadata import version
 
-from tools.licenses import PACKAGES, QT_PACKAGES, ROOT, write_licenses
+from tools.licenses import GPL_TEXT, PACKAGES, QT_PACKAGES, ROOT, write_licenses
 
 
 def runtime_packages():
@@ -13,10 +13,23 @@ def runtime_packages():
 
 
 def test_maphide_is_gpl_3():
-    text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+    text = GPL_TEXT.read_text(encoding="utf-8")
 
     assert text.lstrip().startswith("GNU GENERAL PUBLIC LICENSE")
     assert "Version 3, 29 June 2007" in text
+
+
+def words(text):
+    return text.split()
+
+
+def test_the_license_on_github_has_the_same_words_as_the_official_text():
+    markdown = (ROOT / "LICENSE.md").read_text(encoding="utf-8")
+    # Take away only what Markdown adds: heading marks, list dashes, escapes.
+    markdown = re.sub(r"^#+ |^- ", "", markdown, flags=re.MULTILINE)
+    markdown = markdown.replace("\\`", "`")
+
+    assert words(markdown) == words(GPL_TEXT.read_text(encoding="utf-8"))
 
 
 def test_every_bundled_package_has_its_license_listed():
@@ -29,7 +42,7 @@ def test_every_bundled_package_has_its_license_listed():
 def test_the_build_gets_every_license(tmp_path):
     write_licenses(tmp_path)
 
-    assert (tmp_path / "LICENSE.txt").read_bytes() == (ROOT / "LICENSE").read_bytes()
+    assert (tmp_path / "LICENSE.txt").read_bytes() == GPL_TEXT.read_bytes()
     shipped = {path.name: path.stat().st_size for path in (tmp_path / "licenses").iterdir()}
     expected = {f"{name}.txt" for name in PACKAGES} | {
         "Qt-LGPL-3.0.txt",

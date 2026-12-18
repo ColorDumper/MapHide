@@ -18,6 +18,7 @@ from .config import (
     default_config,
     form_ready,
     load_config,
+    missing_connection_detail,
     save_config,
     worker_settings_differ,
 )
@@ -35,6 +36,7 @@ from .overlay import (
     STOPPING,
     MapHideService,
     human_ts,
+    log_not_connecting,
     stop_wait_should_continue,
 )
 
@@ -213,12 +215,13 @@ class AppController:
         Only a change the worker would actually see restarts it: a restart
         briefly drops the OBS link and hides the overlay. A restart already
         under way always takes the newest settings. A worker you stopped is
-        left to stop, even while it is still finishing."""
+        left to stop, even while it is still finishing. Settings without an
+        OBS host or source name stop the worker instead, and say why."""
         self._save(cfg)
         stopping = self.service.status.state == STOPPING
-        relink = self.restart_pending or (
-            self.service.is_running and not stopping and self._worker_needs(cfg)
-        )
+        active = self.restart_pending or (self.service.is_running and not stopping)
+        missing = missing_connection_detail(cfg)
+        relink = missing is None and active and (self.restart_pending or self._worker_needs(cfg))
         self.running_config = cfg
         if relink and self._relinking_from is None:
             # The reconnect's own routine lines stay out of the history.
@@ -231,6 +234,10 @@ class AppController:
         )
         if relink:
             self._restart_service_with(cfg)
+        elif missing is not None and active:
+            self._stop_without_restart()
+            log_not_connecting(missing)
+            self._notify(missing)
         self._on_change()
 
     def restore_defaults(self):
@@ -240,6 +247,11 @@ class AppController:
         cfg = default_config()
         self._save(cfg)
         self._record(cfg, "Defaults restored.", HISTORY_DEFAULTS_RESTORED)
+        self._stop_without_restart()
+        self._on_change()
+        return cfg
+
+    def _stop_without_restart(self):
         if self.restart_pending:
             # The restart under way finishes stopping, then starts nothing:
             # that stop is news again.
@@ -247,8 +259,6 @@ class AppController:
             self._relinking_from = None
         elif self.service.is_running:
             self.service.stop()
-        self._on_change()
-        return cfg
 
     def _record(self, cfg, done_message, code):
         self.running_config = cfg
@@ -264,7 +274,8 @@ class AppController:
     def start(self, cfg):
         """Start the worker with `cfg`, the saved settings. Start never
         saves: only Save does. Raises RuntimeError if the worker is already
-        running."""
+        running, and ValueError, with the reason to show, if `cfg` has no
+        OBS host or source name."""
         self.service.start(cfg)
         self._relinking_from = None
         self._worker_config = cfg
@@ -299,13 +310,13 @@ class AppController:
             # wait and be cut off without hiding the overlay.
             return
         if cfg is None:
-            # Restore defaults called the restart off.
+            # The restart was called off: see _stop_without_restart.
             self._on_change()
             return
         try:
             self.service.start(cfg)
             self._worker_config = cfg
-        except RuntimeError as exc:
+        except (RuntimeError, ValueError) as exc:
             self._relinking_from = None
             self._notify(str(exc))
         self._on_change()

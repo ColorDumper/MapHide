@@ -5,10 +5,13 @@ import io
 import json
 import logging
 import ssl
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
 import truststore
@@ -282,7 +285,7 @@ def test_a_redirect_that_stays_on_https_is_followed():
 
 
 def test_maphide_goes_online_only_through_the_https_only_redirects():
-    handlers = updates.OPENER.handlers
+    handlers = updates._windows_opener().handlers
 
     assert any(isinstance(handler, updates.HttpsOnlyRedirects) for handler in handlers)
 
@@ -290,11 +293,180 @@ def test_maphide_goes_online_only_through_the_https_only_redirects():
 def test_windows_checks_githubs_certificates():
     # So Windows fetches a trusted root it doesn't have yet, which GitHub's
     # download server may need, instead of MapHide refusing the download.
-    [https] = [h for h in updates.OPENER.handlers if isinstance(h, urllib.request.HTTPSHandler)]
+    [https] = [
+        h for h in updates._windows_opener().handlers if isinstance(h, urllib.request.HTTPSHandler)
+    ]
 
     assert isinstance(https._context, truststore.SSLContext)
     assert https._context.check_hostname
     assert https._context.verify_mode == ssl.CERT_REQUIRED
+
+
+# When Windows lacks the root GitHub needs: automatic certificate updates off.
+
+
+class FakeOpener:
+    def __init__(self, result):
+        self.result = result
+        self.opened = []
+
+    def open(self, request, timeout):
+        self.opened.append(request)
+        if isinstance(self.result, BaseException):
+            raise self.result
+        return self.result
+
+
+@pytest.fixture
+def openers(monkeypatch):
+    """Windows' opener and Mozilla's, as fakes: set each one's result."""
+    windows, mozilla = FakeOpener(None), FakeOpener(Reply(b"from mozilla"))
+    made = []
+    monkeypatch.setattr(updates, "OPENER", windows)
+    monkeypatch.setattr(updates, "_mozilla_opener", None)
+    monkeypatch.setattr(updates, "_opener", lambda context: made.append(context) or mozilla)
+    monkeypatch.setattr(updates, "_mozilla_context", lambda: "mozilla context")
+    mozilla.made = made
+    return windows, mozilla
+
+
+def open_latest():
+    return updates.open_url(updates._request(updates.LATEST_RELEASE_API), timeout=5)
+
+
+@pytest.mark.parametrize("code", sorted(updates.MISSING_ROOT_CODES))
+@pytest.mark.parametrize("wrapped", [True, False])
+def test_a_root_windows_lacks_is_tried_again_with_mozillas_list(openers, code, wrapped):
+    windows, mozilla = openers
+    windows.result = certificate_refused(code, wrapped)
+
+    assert open_latest().read() == b"from mozilla"
+    assert [r.full_url for r in mozilla.opened] == [updates.LATEST_RELEASE_API]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [certificate_refused(code) for code in CLOCK_CODES]
+    + [ConnectionResetError(10054, "connection reset"), urllib.error.URLError("offline")],
+)
+def test_other_errors_are_not_tried_again(openers, error):
+    windows, mozilla = openers
+    windows.result = error
+
+    with pytest.raises(type(error)):
+        open_latest()
+
+    assert mozilla.opened == []
+
+
+def test_a_check_works_with_mozillas_list_when_windows_lacks_the_root(openers):
+    windows, mozilla = openers
+    windows.result = certificate_refused(0x800B0109)
+    mozilla.result = Reply(json.dumps(release_json("v9.0.0")).encode())
+
+    assert fetch_latest().version == "9.0.0"
+
+
+def test_refused_by_both_lists_says_the_connection_isnt_safe(openers):
+    windows, mozilla = openers
+    windows.result = certificate_refused(0x800B0109)
+    # OpenSSL's "unable to get local issuer".
+    mozilla.result = certificate_refused(20)
+
+    with pytest.raises(UpdateError) as caught:
+        fetch_latest()
+
+    assert str(caught.value) == updates.CERTIFICATE_REFUSED
+
+
+def test_mozillas_list_not_loading_fails_only_that_attempt(openers, monkeypatch):
+    windows, mozilla = openers
+    windows.result = certificate_refused(0x800B0109)
+
+    def missing():
+        raise FileNotFoundError("cacert.pem")
+
+    monkeypatch.setattr(updates, "_mozilla_context", missing)
+
+    with pytest.raises(UpdateError) as caught:
+        fetch_latest()
+
+    assert str(caught.value) == updates.CERTIFICATE_REFUSED
+    assert mozilla.opened == []
+
+
+def test_mozillas_list_is_loaded_once(openers):
+    windows, mozilla = openers
+    windows.result = certificate_refused(0x800B0109)
+
+    for _ in range(2):
+        mozilla.result = Reply(b"{}")
+        open_latest()
+
+    assert mozilla.made == ["mozilla context"]
+
+
+def test_mozillas_list_checks_certificates_as_strictly():
+    context = updates._mozilla_context()
+
+    assert context.check_hostname
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.cert_store_stats()["x509_ca"] > 100
+
+
+def test_mozillas_list_goes_online_only_through_the_https_only_redirects():
+    opener = updates._opener(updates._mozilla_context())
+
+    assert any(isinstance(handler, updates.HttpsOnlyRedirects) for handler in opener.handlers)
+
+
+# A safety net: setting up the connection can't stop MapHide from opening.
+
+
+def test_opening_maphide_doesnt_set_up_the_update_connection():
+    code = "import maphide.updates as u; print(u.OPENER, u._mozilla_opener)"
+
+    run = subprocess.run(  # noqa: S603 - this Python, a fixed snippet
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).parent.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert run.stdout.split() == ["None", "None"]
+
+
+def test_python_checks_certificates_when_windows_check_doesnt_load(monkeypatch, debug_log):
+    def broken(protocol):
+        raise OSError("no crypt32")
+
+    monkeypatch.setattr(truststore, "SSLContext", broken)
+
+    context = updates._https_context()
+
+    assert context.check_hostname
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.cert_store_stats()["x509_ca"] > 0
+    [line] = debug_log
+    assert line.startswith("Windows' certificate check didn't load: OSError: no crypt32")
+
+
+def test_a_connection_that_cant_be_set_up_fails_only_the_check(monkeypatch, debug_log):
+    def broken(context):
+        raise RuntimeError("no connection set up")
+
+    monkeypatch.setattr(updates, "OPENER", None)
+    monkeypatch.setattr(updates, "_opener", broken)
+    s = Steps()
+    s.updater._fetch = fetch_latest
+
+    s.updater.check()
+    s.finish()
+
+    assert s.updater.state == FAILED
+    assert s.updater.message == updates.CHECK_FAILED
+    assert debug_log[-1].startswith("Update check failed: RuntimeError: no connection set up")
 
 
 def test_the_setup_file_is_checked_again_just_before_it_runs(tmp_path):

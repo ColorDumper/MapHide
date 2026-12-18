@@ -10,6 +10,7 @@ import sys
 
 sys.path.insert(0, SPECPATH)
 from maphide.version import CHANNEL_FILE, CHANNEL_GITHUB, CHANNELS, VERSION
+from tools.licenses import write_licenses
 from tools.version_resource import version_resource
 
 # Which kind of build this is: the GitHub download unless MAPHIDE_CHANNEL
@@ -105,3 +106,6 @@ coll = COLLECT(
     upx_exclude=[],
     name='MapHide',
 )
+
+# MapHide's license and those of everything bundled, next to MapHide.exe.
+write_licenses(os.path.join(DISTPATH, 'MapHide'))

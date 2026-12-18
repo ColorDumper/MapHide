@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from maphide.config import AppConfig, default_config
+from maphide.config import AppConfig, default_config, missing_connection_detail
 from maphide.controller import (
     CHECK_FAILED,
     EXIT_WAIT_CEILING_MS,
@@ -48,7 +48,8 @@ def make_config(**overrides):
 
 class FakeService:
     """Stands in for MapHideService. Stopping only asks: the test decides
-    when the worker has actually finished by calling finish_stopping()."""
+    when the worker has actually finished by calling finish_stopping().
+    Like the real one, it won't start without a host or source name."""
 
     def __init__(self):
         self.events = queue.Queue()
@@ -62,6 +63,9 @@ class FakeService:
     def start(self, cfg):
         if self.is_running:
             raise RuntimeError("Service is already running.")
+        missing = missing_connection_detail(cfg)
+        if missing is not None:
+            raise ValueError(missing)
         self.is_running = True
         self.started_with.append(cfg)
 
@@ -191,6 +195,17 @@ def test_start_works_when_the_settings_file_cant_be_written(h):
     assert h.service.started_with == [make_config()]
 
 
+def test_start_without_a_source_name_starts_nothing_and_says_why(h):
+    h.controller.load(load=lambda: make_config())
+
+    with pytest.raises(ValueError, match="OBS Source Name is required."):
+        h.controller.start(make_config(scene_item_name=""))
+
+    assert h.service.started_with == []
+    assert h.controller.running_config == make_config()
+    assert h.controller.can_start is True
+
+
 def test_stop_asks_the_worker_to_stop(h):
     h.controller.start(make_config())
 
@@ -291,6 +306,59 @@ def test_saving_while_maphide_is_stopping_does_not_start_it_again(h):
     assert h.saved[-1] == make_config(hotkey="M")
     assert h.controller.running_config == make_config(hotkey="M")
     assert h.controller.can_start is True
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"scene_item_name": ""}, "OBS Source Name is required."),
+        ({"host": ""}, "OBS Host is required."),
+    ],
+)
+def test_saving_without_a_host_or_source_name_while_running_stops_and_says_why(
+    h, changes, message
+):
+    h.controller.start(make_config())
+    cfg = make_config(**changes)
+
+    h.controller.save(cfg)
+
+    assert h.saved == [cfg]
+    assert h.controller.running_config == cfg
+    assert h.controller.restart_pending is False
+    assert h.service.stop_requests == 1
+    assert h.notices == [message]
+    h.service.finish_stopping()
+    while h.schedule.pending:
+        h.schedule.run_next()
+    assert h.service.started_with == [make_config()]
+    assert h.controller.can_start is True
+
+
+def test_saving_without_a_source_name_during_a_restart_cancels_it(h):
+    h.controller.start(make_config())
+    h.controller.save(make_config(hotkey="M"))
+
+    h.controller.save(make_config(scene_item_name=""))
+    h.service.finish_stopping()
+    while h.schedule.pending:
+        h.schedule.run_next()
+
+    assert h.service.started_with == [make_config()]
+    assert h.controller.restart_pending is False
+    assert h.controller.can_start is True
+    assert h.notices == ["OBS Source Name is required."]
+
+
+def test_saving_without_a_source_name_while_stopped_just_saves(h):
+    cfg = make_config(scene_item_name="")
+
+    h.controller.save(cfg)
+
+    assert h.saved == [cfg]
+    assert h.service.stop_requests == 0
+    assert h.notices == []
+    assert h.controller.history[-1].code == HISTORY_SETTINGS_SAVED
 
 
 def test_restoring_defaults_while_running_stops_and_stays_stopped(h):
@@ -705,6 +773,15 @@ def test_saving_while_stopped_is_a_plain_saved_line(h):
     h.controller.save(make_config(hotkey="M"))
 
     assert lines(h) == [(HISTORY_SETTINGS_SAVED, None)]
+
+
+def test_saving_without_a_source_name_while_connected_shows_the_stop(h):
+    connected_in(h)
+
+    h.controller.save(make_config(scene_item_name=""))
+    relink(h)
+
+    assert lines(h) == [(HISTORY_SETTINGS_SAVED, None), (EVENT_STOPPED, None)]
 
 
 def test_reset_during_a_relink_still_shows_the_stop(h):

@@ -32,6 +32,8 @@ SAVE_RETRY_INTERVAL_SECONDS = 0.05
 # Settings only the window uses. Changing these never needs the worker
 # restarted, so saving them leaves the OBS connection and the overlay alone.
 WINDOW_ONLY_FIELDS = frozenset({"auto_connect", "theme", "check_updates"})
+HOST_REQUIRED = "OBS Host is required."
+SOURCE_REQUIRED = "OBS Source Name is required."
 
 
 def clamp(value, low, high):
@@ -173,6 +175,17 @@ def form_ready(cfg):
     )
 
 
+def missing_connection_detail(cfg):
+    """Why MapHide can't connect to OBS with `cfg`, or None when it can.
+    Settings can be saved without the host or source name, but MapHide
+    doesn't connect until both are filled in."""
+    if not cfg.host.strip():
+        return HOST_REQUIRED
+    if not cfg.scene_item_name.strip():
+        return SOURCE_REQUIRED
+    return None
+
+
 def connection_from_form(host, port):
     """The OBS host and port from a settings form, as typed: (host, port).
 
@@ -180,9 +193,13 @@ def connection_from_form(host, port):
     missing, or the port isn't a number from MIN_PORT to MAX_PORT.
     """
     host = str(host).strip()
-    port_text = str(port).strip()
     if not host:
-        raise ValueError("OBS Host is required.")
+        raise ValueError(HOST_REQUIRED)
+    return host, _port_from_form(port)
+
+
+def _port_from_form(port):
+    port_text = str(port).strip()
     if not port_text:
         raise ValueError("OBS Port is required.")
     try:
@@ -191,7 +208,7 @@ def connection_from_form(host, port):
         raise ValueError("OBS Port must be a number.") from exc
     if not MIN_PORT <= port_number <= MAX_PORT:
         raise ValueError(f"OBS Port must be between {MIN_PORT} and {MAX_PORT}.")
-    return host, port_number
+    return port_number
 
 
 def config_from_form(
@@ -212,26 +229,24 @@ def config_from_form(
 ):
     """Build an AppConfig from what a settings form holds, as typed.
 
-    Raises ValueError with a message fit to show the user when something
-    required is missing or a key or number can't be used.
+    Raises ValueError with a message fit to show the user when a key or
+    number can't be used. A blank host or source name is kept: see
+    missing_connection_detail.
     """
-    host, port_number = connection_from_form(host, port)
-    scene_item_name = str(scene_item_name).strip()
+    port_number = _port_from_form(port)
     hotkey = str(hotkey).strip().upper()
     hide_hotkey = str(hide_hotkey).strip().upper()
 
-    if not scene_item_name:
-        raise ValueError("OBS Source Name is required.")
     if not is_valid_show_hotkey(hotkey):
         raise ValueError(SHOW_KEY_HELP)
     if toggle_mode and not is_valid_hide_hotkey(hide_hotkey):
         raise ValueError(HIDE_KEY_HELP)
 
     return AppConfig(
-        host=host,
+        host=str(host).strip(),
         port=port_number,
         password=password,
-        scene_item_name=scene_item_name,
+        scene_item_name=str(scene_item_name).strip(),
         auto_connect=bool(auto_connect),
         auto_reconnect=bool(auto_reconnect),
         hotkey=hotkey,

@@ -34,6 +34,7 @@ from maphide.qt.view import (
     SCREEN_COVERING,
     SCREEN_STOPPED,
     SOURCE_FOLLOWS,
+    SOURCE_NEEDED,
     SOURCE_UNKNOWN,
     STOPPED_HINT,
     STOPPING_HINT,
@@ -310,6 +311,11 @@ def test_key_caps_read_naturally(hotkey, label):
 )
 def test_the_source_line_counts_scenes(count, text, warning):
     assert source_line(count) == (text, warning)
+
+
+@pytest.mark.parametrize("count", [None, 0, 3])
+def test_without_a_source_name_the_line_says_maphide_needs_one(count):
+    assert source_line(count, named=False) == (SOURCE_NEEDED, False)
 
 
 def test_a_source_in_no_scene_is_a_warning():

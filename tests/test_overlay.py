@@ -13,6 +13,7 @@ Two scenarios get a dedicated test:
 from dataclasses import replace
 from datetime import datetime, timedelta
 
+import pytest
 from obsws_python.error import OBSSDKRequestError
 
 import maphide.overlay as overlay_module
@@ -977,6 +978,39 @@ def test_the_map_counts_as_covered_only_on_a_scene_that_carries_the_source():
 
 def test_a_new_service_has_an_empty_snapshot():
     assert MapHideService().snapshot == overlay_module.ObsSnapshot()
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"host": ""}, "OBS Host is required."),
+        ({"scene_item_name": ""}, "OBS Source Name is required."),
+    ],
+)
+def test_the_worker_wont_start_without_a_host_or_source_name(changes, message):
+    service = MapHideService()
+
+    with pytest.raises(ValueError, match=message):
+        service.start(replace(hold_config(), **changes))
+
+    assert service.is_running is False
+    assert service.status.state == overlay_module.IDLE
+    assert service.events.empty()
+
+
+def test_a_start_without_a_source_name_says_why_in_the_debug_log(tmp_path, monkeypatch):
+    monkeypatch.setattr(logs, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(logs, "LOG_PATH", tmp_path / "maphide-debug.log")
+    monkeypatch.setattr(logs, "_rolled_this_process", False)
+    cfg = replace(hold_config(), scene_item_name="", log_enabled=True)
+    try:
+        with pytest.raises(ValueError):
+            MapHideService().start(cfg)
+        written = (tmp_path / "maphide-debug.log").read_text(encoding="utf-8")
+    finally:
+        logs.configure_logging(False)
+
+    assert "Not connecting: OBS Source Name is required." in written
 
 
 # --- the window's test button -------------------------------------------------

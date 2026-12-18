@@ -14,3 +14,6 @@ PySide6-Essentials==6.12.1
 # Lets Windows check GitHub's certificates for update checks and downloads,
 # so a trusted root Windows hasn't downloaded yet is fetched, not refused.
 truststore==0.10.5
+# Mozilla's list of trusted roots, for update checks on a PC where Windows
+# can't fetch a root it's missing (automatic certificate updates off).
+certifi==2026.11.20

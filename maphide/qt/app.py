@@ -301,7 +301,8 @@ class Backend(QObject):
         )
 
     def _settings_view(self):
-        text, warning = source_line(self._source_count())
+        named = bool(str(self._form["scene_item_name"]).strip())
+        text, warning = source_line(self._source_count(), named)
         return (text, warning, self._test_state, self._test_message)
 
     def _set_form(self, cfg):
@@ -377,8 +378,8 @@ class Backend(QObject):
 
     def _start(self):
         # The saved settings, never the form: Start doesn't pick up, or
-        # save, changes Save hasn't kept. Checked as the form would be, so a
-        # missing host gets the same message.
+        # save, changes Save hasn't kept. Without a host or source name the
+        # worker refuses, and the field log says which is missing.
         try:
             self.controller.start(config_from_form(**form_values(self.controller.running_config)))
         except (ValueError, RuntimeError) as exc:
@@ -845,6 +846,12 @@ def bundle_problems(icon_path=ICON_ICO_PATH):
         ssl.create_default_context()
     except Exception:
         problems.append("HTTPS support did not load, so update checks would fail")
+    try:
+        from ..updates import _mozilla_context
+
+        _mozilla_context()
+    except Exception:
+        problems.append("Mozilla's certificate list did not load")
     if QIcon(str(icon_path)).pixmap(32, 32).isNull():
         problems.append("the window icon did not load")
     return problems

@@ -190,11 +190,15 @@ def key_label(hotkey):
 # The cover source line in Settings.
 SOURCE_UNKNOWN = "Test the link to see which scenes carry it."
 SOURCE_FOLLOWS = "MapHide follows it whichever scene is live."
+SOURCE_NEEDED = "MapHide needs this name to connect. Type it as it's named in OBS."
 
 
-def source_line(count):
+def source_line(count, named=True):
     """(text, is_warning) for how many scenes carry the cover source, or
-    for None when that isn't known yet."""
+    for None when that isn't known yet. `named` is False while the source
+    name is blank."""
+    if not named:
+        return SOURCE_NEEDED, False
     if count is None:
         return SOURCE_UNKNOWN, False
     if count == 0:

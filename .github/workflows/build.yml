@@ -97,6 +97,8 @@ jobs:
           if (-not (Test-Path $exe)) { throw 'MapHide.exe missing' }
           if (-not (Test-Path 'dist/MapHide/_internal/python*.dll')) { throw '_internal runtime missing' }
           if (-not (Test-Path 'dist/MapHide/_internal/assets/MapHide_Icon_64.png')) { throw 'bundled assets missing' }
+          if (-not (Test-Path 'dist/MapHide/LICENSE.txt')) { throw 'LICENSE.txt missing' }
+          if (-not (Test-Path 'dist/MapHide/licenses/THIRD-PARTY-NOTICES.txt')) { throw 'license notices missing' }
 
           # The exe's file properties are generated from maphide/version.py.
           $want = (python -c "from maphide.version import version_parts; print('.'.join(map(str, version_parts())))")

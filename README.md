@@ -8,7 +8,7 @@
   <a href="https://github.com/ColorDumper/MapHide/releases/latest"><img src="https://img.shields.io/github/v/release/ColorDumper/MapHide?label=release" alt="Latest release"></a>
   <a href="https://github.com/ColorDumper/MapHide/releases"><img src="https://img.shields.io/github/downloads/ColorDumper/MapHide/total" alt="Total downloads"></a>
   <a href="https://github.com/ColorDumper/MapHide/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/ColorDumper/MapHide/build.yml?branch=main" alt="Build status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/ColorDumper/MapHide" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/ColorDumper/MapHide" alt="GPL-3.0 license"></a>
   <img src="https://img.shields.io/badge/platform-Windows-0078D6" alt="Windows">
 </p>
 
@@ -243,4 +243,8 @@ It is not code-signed and checks the keyboard continuously, which a kernel-level
 
 ## Credits
 
-Created by [Color Dumper](https://github.com/ColorDumper). Released under the [MIT license](LICENSE).
+Created by [Color Dumper](https://github.com/ColorDumper). Copyright (C) 2026 Color Dumper.
+
+MapHide is free software, released under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only). You may share and change it, as long as you share your version's source code under the same license. The license covers the code, not the MapHide name or logo: please don't use them for your own version.
+
+MapHide includes other open-source software. Their licenses are in the `licenses` folder next to `MapHide.exe`.

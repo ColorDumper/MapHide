@@ -780,6 +780,23 @@ def test_a_bug_in_the_updater_is_written_to_the_debug_log(debug_log):
     assert line.startswith("Update check failed: RuntimeError: a bug")
 
 
+def test_a_bug_during_the_download_says_the_update_didnt_finish(debug_log):
+    s = Steps()
+    s.updater.check()
+    s.finish()
+
+    def broken(release, folder, progress):
+        raise RuntimeError("a bug")
+
+    s.updater._download = broken
+    s.updater.install(on_started=lambda: None)
+    s.finish()
+
+    assert s.updater.state == FAILED
+    assert s.updater.message == updates.UPDATE_FAILED
+    assert debug_log[-1].startswith("Update download failed: RuntimeError: a bug")
+
+
 def test_a_quiet_check_that_fails_says_nothing():
     s = Steps(error=updates.NO_CONNECTION)
 

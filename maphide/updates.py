@@ -51,6 +51,7 @@ DOWNLOAD_FAILED = "The download didn't finish. Try again."
 DOWNLOAD_DAMAGED = "The download was damaged. Try again."
 INSTALLER_DIDNT_START = "The installer couldn't start."
 CHECK_FAILED = "Couldn't check for updates."
+UPDATE_FAILED = "The update didn't finish. Try again."
 CLOCK_WRONG = "Your PC's date and time look wrong. Fix them in Windows settings and try again."
 CERTIFICATE_REFUSED = (
     "Windows couldn't confirm the connection to GitHub is safe. "
@@ -444,7 +445,7 @@ class Updater:
             except Exception as exc:
                 # A bug here must still end the wait in the window.
                 logger.error("Update %s failed: %s", step, describe_exception(exc))
-                outcome.append((None, CHECK_FAILED))
+                outcome.append((None, CHECK_FAILED if step == "check" else UPDATE_FAILED))
 
         def wait():
             if not outcome:

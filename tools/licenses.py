@@ -10,6 +10,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = "https://github.com/ColorDumper/MapHide"
+# The official texts. LICENSE.md is the GPL with the same words, laid out
+# for GitHub; the app ships the official one.
+GPL_TEXT = ROOT / "licenses" / "GPL-3.0.txt"
 LGPL_TEXT = ROOT / "licenses" / "LGPL-3.0.txt"
 FONTS = ROOT / "assets" / "fonts"
 QT_SOURCE = (
@@ -53,7 +56,7 @@ def write_licenses(folder):
     if target.exists():
         shutil.rmtree(target)
     target.mkdir(parents=True)
-    shutil.copyfile(ROOT / "LICENSE", folder / "LICENSE.txt")
+    shutil.copyfile(GPL_TEXT, folder / "LICENSE.txt")
 
     entries = []
     for name, (license_id, source) in PACKAGES.items():

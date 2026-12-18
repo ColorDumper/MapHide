@@ -5,10 +5,13 @@ import io
 import json
 import logging
 import ssl
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
 import truststore
@@ -282,7 +285,7 @@ def test_a_redirect_that_stays_on_https_is_followed():
 
 
 def test_maphide_goes_online_only_through_the_https_only_redirects():
-    handlers = updates.OPENER.handlers
+    handlers = updates._windows_opener().handlers
 
     assert any(isinstance(handler, updates.HttpsOnlyRedirects) for handler in handlers)
 
@@ -290,7 +293,9 @@ def test_maphide_goes_online_only_through_the_https_only_redirects():
 def test_windows_checks_githubs_certificates():
     # So Windows fetches a trusted root it doesn't have yet, which GitHub's
     # download server may need, instead of MapHide refusing the download.
-    [https] = [h for h in updates.OPENER.handlers if isinstance(h, urllib.request.HTTPSHandler)]
+    [https] = [
+        h for h in updates._windows_opener().handlers if isinstance(h, urllib.request.HTTPSHandler)
+    ]
 
     assert isinstance(https._context, truststore.SSLContext)
     assert https._context.check_hostname
@@ -413,6 +418,55 @@ def test_mozillas_list_goes_online_only_through_the_https_only_redirects():
     opener = updates._opener(updates._mozilla_context())
 
     assert any(isinstance(handler, updates.HttpsOnlyRedirects) for handler in opener.handlers)
+
+
+# A safety net: setting up the connection can't stop MapHide from opening.
+
+
+def test_opening_maphide_doesnt_set_up_the_update_connection():
+    code = "import maphide.updates as u; print(u.OPENER, u._mozilla_opener)"
+
+    run = subprocess.run(  # noqa: S603 - this Python, a fixed snippet
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).parent.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert run.stdout.split() == ["None", "None"]
+
+
+def test_python_checks_certificates_when_windows_check_doesnt_load(monkeypatch, debug_log):
+    def broken(protocol):
+        raise OSError("no crypt32")
+
+    monkeypatch.setattr(truststore, "SSLContext", broken)
+
+    context = updates._https_context()
+
+    assert context.check_hostname
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.cert_store_stats()["x509_ca"] > 0
+    [line] = debug_log
+    assert line.startswith("Windows' certificate check didn't load: OSError: no crypt32")
+
+
+def test_a_connection_that_cant_be_set_up_fails_only_the_check(monkeypatch, debug_log):
+    def broken(context):
+        raise RuntimeError("no connection set up")
+
+    monkeypatch.setattr(updates, "OPENER", None)
+    monkeypatch.setattr(updates, "_opener", broken)
+    s = Steps()
+    s.updater._fetch = fetch_latest
+
+    s.updater.check()
+    s.finish()
+
+    assert s.updater.state == FAILED
+    assert s.updater.message == updates.CHECK_FAILED
+    assert debug_log[-1].startswith("Update check failed: RuntimeError: no connection set up")
 
 
 def test_the_setup_file_is_checked_again_just_before_it_runs(tmp_path):

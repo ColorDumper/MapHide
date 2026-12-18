@@ -62,8 +62,9 @@ CERTIFICATE_REFUSED = (
 CLOCK_ERROR_CODES = frozenset({0x800B0101, 9, 10})
 # Windows' "untrusted root" and "no chain to a trusted root": what Windows
 # says when it lacks the root GitHub's certificate needs and can't fetch it,
-# as on a PC with automatic certificate updates turned off.
-MISSING_ROOT_CODES = frozenset({0x800B0109, 0x800B010A})
+# as on a PC with automatic certificate updates turned off. OpenSSL's
+# "unable to get local issuer" is the same, when Python does the checking.
+MISSING_ROOT_CODES = frozenset({0x800B0109, 0x800B010A, 20})
 
 # Updater states.
 IDLE = "idle"
@@ -136,8 +137,14 @@ class HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
 def _https_context():
     """Windows checks GitHub's certificates, as it does for a browser. It
     then fetches a trusted root it doesn't have yet, which a fairly new
-    Windows may be missing, instead of the connection being refused."""
-    return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    Windows may be missing, instead of the connection being refused. If
+    that can't be set up, Python checks them against Windows' roots
+    itself."""
+    try:
+        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    except Exception as exc:
+        logger.error("Windows' certificate check didn't load: %s", describe_exception(exc))
+        return ssl.create_default_context()
 
 
 def _mozilla_context():
@@ -153,10 +160,18 @@ def _opener(context):
     )
 
 
-# How MapHide goes online.
-OPENER = _opener(_https_context())
-# Made on first use, so a problem with it can only fail that one attempt.
+# How MapHide goes online, and its second try with Mozilla's list. Each is
+# made on first use, so a problem setting one up can only fail an update
+# check, never stop MapHide from opening.
+OPENER = None
 _mozilla_opener = None
+
+
+def _windows_opener():
+    global OPENER
+    if OPENER is None:
+        OPENER = _opener(_https_context())
+    return OPENER
 
 
 def _missing_root(exc):
@@ -172,7 +187,7 @@ def open_url(request, timeout):
     lacks the root they need, try once more with Mozilla's list."""
     global _mozilla_opener
     try:
-        return OPENER.open(request, timeout=timeout)
+        return _windows_opener().open(request, timeout=timeout)
     except OSError as exc:  # URLError is an OSError too
         if not _missing_root(exc):
             raise

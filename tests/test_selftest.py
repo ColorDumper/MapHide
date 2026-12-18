@@ -21,7 +21,15 @@ def test_missing_https_support_is_reported(qt_app, monkeypatch):
 
     monkeypatch.setattr(ssl, "create_default_context", broken)
 
-    assert bundle_problems() == ["HTTPS support did not load, so update checks would fail"]
+    assert "HTTPS support did not load, so update checks would fail" in bundle_problems()
+
+
+def test_a_missing_certificate_list_is_reported(qt_app, monkeypatch, tmp_path):
+    import certifi
+
+    monkeypatch.setattr(certifi, "where", lambda: str(tmp_path / "missing.pem"))
+
+    assert bundle_problems() == ["Mozilla's certificate list did not load"]
 
 
 def test_a_missing_icon_is_reported(qt_app, tmp_path):

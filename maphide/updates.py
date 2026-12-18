@@ -22,6 +22,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+import certifi
 import truststore
 
 from .logs import describe_exception, logger
@@ -51,11 +52,18 @@ DOWNLOAD_DAMAGED = "The download was damaged. Try again."
 INSTALLER_DIDNT_START = "The installer couldn't start."
 CHECK_FAILED = "Couldn't check for updates."
 CLOCK_WRONG = "Your PC's date and time look wrong. Fix them in Windows settings and try again."
-CERTIFICATE_REFUSED = "Windows couldn't confirm the connection to GitHub is safe. Try again later."
+CERTIFICATE_REFUSED = (
+    "Windows couldn't confirm the connection to GitHub is safe. "
+    "You can download the update from GitHub instead."
+)
 
 # Certificate errors that usually mean the PC's clock is wrong: Windows'
 # "outside its validity period", and OpenSSL's "not yet valid" and "expired".
 CLOCK_ERROR_CODES = frozenset({0x800B0101, 9, 10})
+# Windows' "untrusted root" and "no chain to a trusted root": what Windows
+# says when it lacks the root GitHub's certificate needs and can't fetch it,
+# as on a PC with automatic certificate updates turned off.
+MISSING_ROOT_CODES = frozenset({0x800B0109, 0x800B010A})
 
 # Updater states.
 IDLE = "idle"
@@ -132,10 +140,52 @@ def _https_context():
     return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 
 
-# How MapHide goes online: https only, redirects included.
-OPENER = urllib.request.build_opener(
-    urllib.request.HTTPSHandler(context=_https_context()), HttpsOnlyRedirects()
-)
+def _mozilla_context():
+    """Mozilla's list of trusted roots, the one Firefox carries, for when
+    Windows lacks the root GitHub needs and can't fetch it."""
+    return ssl.create_default_context(cafile=certifi.where())
+
+
+def _opener(context):
+    """https only, redirects included."""
+    return urllib.request.build_opener(
+        urllib.request.HTTPSHandler(context=context), HttpsOnlyRedirects()
+    )
+
+
+# How MapHide goes online.
+OPENER = _opener(_https_context())
+# Made on first use, so a problem with it can only fail that one attempt.
+_mozilla_opener = None
+
+
+def _missing_root(exc):
+    reason = getattr(exc, "reason", exc)
+    return (
+        isinstance(reason, ssl.SSLCertVerificationError)
+        and reason.verify_code in MISSING_ROOT_CODES
+    )
+
+
+def open_url(request, timeout):
+    """Open `request` with Windows checking the certificates. If Windows
+    lacks the root they need, try once more with Mozilla's list."""
+    global _mozilla_opener
+    try:
+        return OPENER.open(request, timeout=timeout)
+    except OSError as exc:  # URLError is an OSError too
+        if not _missing_root(exc):
+            raise
+        refused = exc
+    logger.info("Windows doesn't trust GitHub's certificate: %s", describe_exception(refused))
+    try:
+        if _mozilla_opener is None:
+            _mozilla_opener = _opener(_mozilla_context())
+    except Exception as exc:
+        logger.error("Mozilla's certificate list didn't load: %s", describe_exception(exc))
+        raise refused from None
+    logger.info("Trying again with Mozilla's certificate list.")
+    return _mozilla_opener.open(request, timeout=timeout)
 
 
 def _certificate_message(exc):
@@ -158,7 +208,7 @@ def _request(url):
     )
 
 
-def fetch_latest(opener=OPENER.open):
+def fetch_latest(opener=open_url):
     """The latest release on GitHub. Raises UpdateError."""
     try:
         with opener(_request(LATEST_RELEASE_API), timeout=TIMEOUT_SECONDS) as reply:
@@ -174,7 +224,7 @@ def fetch_latest(opener=OPENER.open):
     return release_from_json(data)
 
 
-def download_setup(release, folder, progress=None, opener=OPENER.open):
+def download_setup(release, folder, progress=None, opener=open_url):
     """Download `release`'s setup file into `folder` and check it against
     GitHub's checksum. `progress(fraction)` is called as it arrives.
     Returns the file's path. Raises UpdateError."""

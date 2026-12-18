@@ -846,6 +846,12 @@ def bundle_problems(icon_path=ICON_ICO_PATH):
         ssl.create_default_context()
     except Exception:
         problems.append("HTTPS support did not load, so update checks would fail")
+    try:
+        from ..updates import _mozilla_context
+
+        _mozilla_context()
+    except Exception:
+        problems.append("Mozilla's certificate list did not load")
     if QIcon(str(icon_path)).pixmap(32, 32).isNull():
         problems.append("the window icon did not load")
     return problems

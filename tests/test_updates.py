@@ -297,6 +297,124 @@ def test_windows_checks_githubs_certificates():
     assert https._context.verify_mode == ssl.CERT_REQUIRED
 
 
+# When Windows lacks the root GitHub needs: automatic certificate updates off.
+
+
+class FakeOpener:
+    def __init__(self, result):
+        self.result = result
+        self.opened = []
+
+    def open(self, request, timeout):
+        self.opened.append(request)
+        if isinstance(self.result, BaseException):
+            raise self.result
+        return self.result
+
+
+@pytest.fixture
+def openers(monkeypatch):
+    """Windows' opener and Mozilla's, as fakes: set each one's result."""
+    windows, mozilla = FakeOpener(None), FakeOpener(Reply(b"from mozilla"))
+    made = []
+    monkeypatch.setattr(updates, "OPENER", windows)
+    monkeypatch.setattr(updates, "_mozilla_opener", None)
+    monkeypatch.setattr(updates, "_opener", lambda context: made.append(context) or mozilla)
+    monkeypatch.setattr(updates, "_mozilla_context", lambda: "mozilla context")
+    mozilla.made = made
+    return windows, mozilla
+
+
+def open_latest():
+    return updates.open_url(updates._request(updates.LATEST_RELEASE_API), timeout=5)
+
+
+@pytest.mark.parametrize("code", sorted(updates.MISSING_ROOT_CODES))
+@pytest.mark.parametrize("wrapped", [True, False])
+def test_a_root_windows_lacks_is_tried_again_with_mozillas_list(openers, code, wrapped):
+    windows, mozilla = openers
+    windows.result = certificate_refused(code, wrapped)
+
+    assert open_latest().read() == b"from mozilla"
+    assert [r.full_url for r in mozilla.opened] == [updates.LATEST_RELEASE_API]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [certificate_refused(code) for code in CLOCK_CODES]
+    + [ConnectionResetError(10054, "connection reset"), urllib.error.URLError("offline")],
+)
+def test_other_errors_are_not_tried_again(openers, error):
+    windows, mozilla = openers
+    windows.result = error
+
+    with pytest.raises(type(error)):
+        open_latest()
+
+    assert mozilla.opened == []
+
+
+def test_a_check_works_with_mozillas_list_when_windows_lacks_the_root(openers):
+    windows, mozilla = openers
+    windows.result = certificate_refused(0x800B0109)
+    mozilla.result = Reply(json.dumps(release_json("v9.0.0")).encode())
+
+    assert fetch_latest().version == "9.0.0"
+
+
+def test_refused_by_both_lists_says_the_connection_isnt_safe(openers):
+    windows, mozilla = openers
+    windows.result = certificate_refused(0x800B0109)
+    # OpenSSL's "unable to get local issuer".
+    mozilla.result = certificate_refused(20)
+
+    with pytest.raises(UpdateError) as caught:
+        fetch_latest()
+
+    assert str(caught.value) == updates.CERTIFICATE_REFUSED
+
+
+def test_mozillas_list_not_loading_fails_only_that_attempt(openers, monkeypatch):
+    windows, mozilla = openers
+    windows.result = certificate_refused(0x800B0109)
+
+    def missing():
+        raise FileNotFoundError("cacert.pem")
+
+    monkeypatch.setattr(updates, "_mozilla_context", missing)
+
+    with pytest.raises(UpdateError) as caught:
+        fetch_latest()
+
+    assert str(caught.value) == updates.CERTIFICATE_REFUSED
+    assert mozilla.opened == []
+
+
+def test_mozillas_list_is_loaded_once(openers):
+    windows, mozilla = openers
+    windows.result = certificate_refused(0x800B0109)
+
+    for _ in range(2):
+        mozilla.result = Reply(b"{}")
+        open_latest()
+
+    assert mozilla.made == ["mozilla context"]
+
+
+def test_mozillas_list_checks_certificates_as_strictly():
+    context = updates._mozilla_context()
+
+    assert context.check_hostname
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.cert_store_stats()["x509_ca"] > 100
+
+
+def test_mozillas_list_goes_online_only_through_the_https_only_redirects():
+    opener = updates._opener(updates._mozilla_context())
+
+    assert any(isinstance(handler, updates.HttpsOnlyRedirects) for handler in opener.handlers)
+
+
 def test_the_setup_file_is_checked_again_just_before_it_runs(tmp_path):
     path = tmp_path / "MapHide-v0.3.0-setup.exe"
     path.write_bytes(SETUP_BYTES)

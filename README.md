@@ -10,7 +10,6 @@
   <a href="https://github.com/ColorDumper/MapHide/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/ColorDumper/MapHide/build.yml?branch=main" alt="Build status"></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/github/license/ColorDumper/MapHide" alt="GPL-3.0 license"></a>
   <img src="https://img.shields.io/badge/platform-Windows-0078D6" alt="Windows">
-  <a href="https://ko-fi.com/colordumper"><img src="https://img.shields.io/badge/Ko--fi-support%20MapHide-FF5E5B?logo=ko-fi&logoColor=white" alt="Support MapHide on Ko-fi"></a>
 </p>
 
 <p align="center">
@@ -245,8 +244,6 @@ It is not code-signed and checks the keyboard continuously, which a kernel-level
 ## Credits
 
 Created by [Color Dumper](https://github.com/ColorDumper). Copyright (C) 2026 Color Dumper.
-
-If MapHide is useful to you, you can support it on [Ko-fi](https://ko-fi.com/colordumper).
 
 MapHide is free software, released under the [GNU General Public License v3.0](LICENSE.md) (GPL-3.0-only). You may share and change it, as long as you share your version's source code under the same license. The license covers the code, not the MapHide name or logo: please don't use them for your own version.
 
